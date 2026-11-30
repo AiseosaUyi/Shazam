@@ -312,6 +312,15 @@ class BridgeClient {
     this.onStatus = opts.onStatus || (() => {});
     this.running = false;
     this.controller = null;
+    // Short polls. Vercel bills function memory for as long as a request is open, so the old 20s
+    // long-poll kept one instance alive all day. Now each poll answers at once and the bridge waits
+    // here between polls: every 12s when idle, every 1.5s for two minutes after a command arrives.
+    this.idlePollMs = opts.idlePollMs ?? 12_000;
+    this.activePollMs = opts.activePollMs ?? 1_500;
+    this.activeWindowMs = opts.activeWindowMs ?? 120_000;
+    this.lastCommandAt = 0;
+    this.pauseTimer = null;
+    this.pauseDone = null;
   }
 
   async handle(cmd) {
@@ -547,7 +556,7 @@ class BridgeClient {
         }
         const data = await this.post(
           '/api/v1/bridge/poll',
-          { waitMs: 20_000, capabilities: { workspaces: this.cfg.workspaces || [], platform: process.platform, version: VERSION, hostname: os.hostname(), localModels, localServers: LOCAL_LLM_SERVERS } },
+          { waitMs: 0, capabilities: { workspaces: this.cfg.workspaces || [], platform: process.platform, version: VERSION, hostname: os.hostname(), localModels, localServers: LOCAL_LLM_SERVERS } },
           this.controller.signal
         );
         backoff = 1000;
@@ -560,6 +569,8 @@ class BridgeClient {
             .then((outcome) => this.post('/api/v1/bridge/result', { id: cmd.id, ok: outcome.ok, result: outcome.result }))
             .catch(() => {});
         }
+        if ((data.commands || []).length) this.lastCommandAt = Date.now();
+        await this.pause(Date.now() - this.lastCommandAt < this.activeWindowMs ? this.activePollMs : this.idlePollMs);
       } catch (err) {
         if (!this.running) break;
         if (err.fatal) {
@@ -575,8 +586,18 @@ class BridgeClient {
     }
   }
 
+  /** Waits between polls; stop() ends the wait at once. */
+  pause(ms) {
+    return new Promise((resolve) => {
+      this.pauseDone = resolve;
+      this.pauseTimer = setTimeout(resolve, ms);
+    });
+  }
+
   stop() {
     this.running = false;
+    if (this.pauseTimer) clearTimeout(this.pauseTimer);
+    this.pauseDone?.();
     this.controller?.abort();
     this.onStatus('stopped');
   }
