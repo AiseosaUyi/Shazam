@@ -5,7 +5,7 @@ import { isCronAuthorized } from '@/lib/auth/cron-auth';
 export const maxDuration = 300;
 
 /**
- * Vercel Cron (every minute, see vercel.json) → sends due scheduled emails and runs
+ * Vercel Cron (every 5 minutes, see vercel.json; every minute kept an instance busy all day) → sends due scheduled emails and runs
  * scheduled Co-Work tasks. Vercel sends `Authorization: Bearer $CRON_SECRET`.
  */
 export async function GET(req: NextRequest) {

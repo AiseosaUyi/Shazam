@@ -8,7 +8,7 @@ export const maxDuration = 800;
 
 /**
  * Continues background runs that paused at a time limit or whose invocation died.
- * Called by Vercel Cron every minute (GET) and kicked right after a run pauses (POST).
+ * Called by Vercel Cron every 5 minutes (GET, a fallback) and kicked right after a run pauses (POST).
  * Takes one run per call; the run's next pause kicks the next call.
  */
 async function handle(req: NextRequest) {

@@ -13,7 +13,7 @@ import { buildReport, formatPartial, formatResult, mergeRecords, promptAsksForCh
  * after ~13 min (maxDuration 800s), and one slow step on a local model can take minutes, so:
  * - after every step the conversation is saved (checkpoint);
  * - no new step starts after SEGMENT_MS; the run pauses and a fresh invocation
- *   (/api/v1/runs/resume, kicked immediately and polled by cron every minute) continues it;
+ *   (/api/v1/runs/resume, kicked immediately and polled by cron every 5 minutes) continues it;
  * - the run holds a lease while an invocation owns it, so a run whose invocation died is
  *   found and resumed instead of showing "running" forever.
  */
@@ -211,7 +211,7 @@ export function isComputerOffline(err: unknown): boolean {
   return err instanceof BridgeOfflineError || /desktop app is not connected|computer isn't connected/i.test(String((err as any)?.message || ''));
 }
 
-/** Asks a fresh invocation to continue paused runs now (cron also polls every minute). */
+/** Asks a fresh invocation to continue paused runs now (cron also polls every 5 minutes). */
 export async function kickResume(): Promise<void> {
   const secret = process.env.CRON_SECRET;
   if (!secret) return;
